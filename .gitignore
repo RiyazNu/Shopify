@@ -1,0 +1,13 @@
+.shopify
+
+node_modules
+/.cache
+/build
+/dist
+/public/build
+/.mf
+.env
+.env.*
+!.env.example
+.react-router
+.DS_Store
