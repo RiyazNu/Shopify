@@ -1,5 +1,6 @@
 import {
   type CacheInstance,
+  type CachingStrategy,
   createShopifyRequestContext,
   createStorefrontClient,
   type PublicStorefrontClient,
@@ -19,7 +20,13 @@ import {
 
 // Real store: private token + trusted buyer IP. mock.shop: tokenless public
 // access (it is auth-free and rejects any private token, even a placeholder).
-export type RequestStorefrontClient = RequestScopedPrivateStorefrontClient | PublicStorefrontClient;
+// Carry the per-call `cache` option through the client type; the bare client types
+// default their extra options to `{}`, which makes `graphql(q, { cache: Cache.long() })` fail typecheck.
+type CacheOptions = { cache?: CachingStrategy };
+
+export type RequestStorefrontClient =
+  | RequestScopedPrivateStorefrontClient<CacheOptions>
+  | PublicStorefrontClient<CacheOptions>;
 
 export function createRequestStorefrontClient(
   request: Request,
