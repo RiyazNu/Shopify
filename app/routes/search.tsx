@@ -42,6 +42,7 @@ export const loader = withStorefrontRateLimit(async ({ context, url }: Route.Loa
 
 type PerformedSearchData = Extract<SearchPageData, { performed: true }>;
 type ProductNode = PerformedSearchData["products"][number];
+type SuggestedCollection = PerformedSearchData["suggestedCollections"][number];
 
 function SearchViewedTracker({
   searchTerm,
@@ -179,13 +180,35 @@ function ProductGrid({ products }: { products: readonly ProductNode[] }) {
   );
 }
 
-function NoResults({ term }: { term: string }) {
+function NoResults({
+  term,
+  collections,
+}: {
+  term: string;
+  collections: readonly SuggestedCollection[];
+}) {
   return (
     <div aria-live="polite">
       <p className="type-body text-on-surface-secondary">No results for “{term}”</p>
       <p className="text-on-surface-secondary mt-2 text-sm">
         Check your spelling or try a more general term.
       </p>
+      {collections.length > 0 ? (
+        <div className="mt-6">
+          <p className="text-on-surface text-sm font-medium">Browse popular collections:</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {collections.map((collection) => (
+              <Link
+                key={collection.id}
+                to={`/collections/${collection.handle}`}
+                className="rounded-button border-border text-on-surface hover:border-on-surface focus-visible:outline-accent inline-flex h-10 items-center border px-4 text-sm font-medium no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-colors"
+              >
+                {collection.title}
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -207,7 +230,11 @@ function SearchResults({ loaderData }: { loaderData: PerformedSearchData }) {
   const searchPath = `/search?q=${encodeURIComponent(loaderData.searchTerm)}`;
   const hiddenQuery = searchTermHiddenInput(loaderData.searchTerm);
 
-  if (nodes.length === 0) return <NoResults term={loaderData.searchTerm} />;
+  if (nodes.length === 0) {
+    return (
+      <NoResults term={loaderData.searchTerm} collections={loaderData.suggestedCollections} />
+    );
+  }
 
   return (
     <>

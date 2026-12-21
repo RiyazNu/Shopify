@@ -1,4 +1,4 @@
-import { gql, withStorefrontRateLimit } from "@shopify/hydrogen";
+import { Cache, gql, withStorefrontRateLimit } from "@shopify/hydrogen";
 import { Link, useRouteLoaderData } from "react-router";
 
 import {
@@ -70,7 +70,9 @@ export function meta({ matches }: Route.MetaArgs) {
 
 export const loader = withStorefrontRateLimit(async ({ context }: Route.LoaderArgs) => {
   const storefrontClient = context.get(storefrontClientContext);
-  const { data } = await storefrontClient.graphql(HOME_QUERY);
+  const { data } = await storefrontClient.graphql(HOME_QUERY, {
+    cache: Cache.long(),
+  });
 
   // New arrivals: the most recently created products (by creation date, not
   // publication date), newest first, in the order the Storefront API returns.

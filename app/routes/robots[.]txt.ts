@@ -1,3 +1,5 @@
+import type { Route } from "./+types/robots[.]txt";
+
 const ROBOTS_TXT = `User-agent: *
 Disallow: /admin
 Disallow: /cart
@@ -18,8 +20,10 @@ Disallow: /checkout
 Disallow: /search
 `;
 
-export function loader() {
-  return new Response(ROBOTS_TXT, {
+export function loader({ url }: Route.LoaderArgs) {
+  const body = `${ROBOTS_TXT}\nSitemap: ${url.origin}/sitemap.xml\n`;
+
+  return new Response(body, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": `public, max-age=${60 * 60 * 24}`,

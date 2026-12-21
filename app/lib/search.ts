@@ -67,6 +67,13 @@ export const SEARCH_QUERY = gql(
           }
         }
       }
+      collections(first: 2) {
+        nodes {
+          id
+          title
+          handle
+        }
+      }
     }
   `,
   [PRODUCT_CARD_FRAGMENT],
@@ -79,6 +86,7 @@ type SearchProductNode = Extract<SearchNode, { __typename: "Product" }>;
 type SearchFilters = SearchQueryResult["search"]["productFilters"];
 type SearchPageInfo = SearchQueryResult["search"]["pageInfo"];
 type SearchCurrencyCode = SearchQueryResult["localization"]["country"]["currency"]["isoCode"];
+type SuggestedCollection = SearchQueryResult["collections"]["nodes"][number];
 
 type SearchPageEmptyData = {
   performed: false;
@@ -100,6 +108,7 @@ type SearchPagePerformedData = {
   pageInfo: SearchPageInfo;
   currencyCode: SearchCurrencyCode;
   totalCount: number;
+  suggestedCollections: SuggestedCollection[];
   dataSearch: string;
   origin: string;
 };
@@ -159,6 +168,7 @@ export async function loadSearchPage({
     pageInfo: data.search.pageInfo,
     currencyCode: data.localization.country.currency.isoCode,
     totalCount: data.search.totalCount,
+    suggestedCollections: data.search.totalCount === 0 ? data.collections.nodes : [],
     dataSearch: url.searchParams.toString(),
     origin: url.origin,
   };

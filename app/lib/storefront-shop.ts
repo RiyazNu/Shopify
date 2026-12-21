@@ -107,3 +107,14 @@ export function getShopNameFromRootMatch(
 export function formatPageTitle(page: string, shopName: string): string {
   return `${page} · ${shopName}`;
 }
+
+/** Collapses whitespace and trims a meta description to ~155 characters. */
+export function truncateMetaDescription(
+  value: string | null | undefined,
+  maxLength = 155,
+): string | null {
+  const normalized = value?.replace(/\s+/g, " ").trim();
+  if (!normalized) return null;
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
+}

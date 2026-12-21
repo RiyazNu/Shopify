@@ -15,18 +15,32 @@ import {
 import { ProductCard } from "~/components/ProductCard";
 import { loadCollectionPage } from "~/lib/collection";
 import { storefrontClientContext } from "~/lib/storefront";
-import { formatPageTitle, getShopNameFromRootMatch } from "~/lib/storefront-shop";
+import {
+  formatPageTitle,
+  getShopNameFromRootMatch,
+  truncateMetaDescription,
+} from "~/lib/storefront-shop";
 
 import type { Route } from "./+types/collections.$handle";
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ loaderData, matches }: Route.MetaArgs) {
   const shopName = getShopNameFromRootMatch(matches[0]);
+  const collection = loaderData?.collection;
+  const description =
+    truncateMetaDescription(collection?.description) ??
+    `Shop the ${collection?.title ?? shopName} collection at ${shopName}.`;
+  const canonicalUrl =
+    loaderData?.origin && collection
+      ? `${loaderData.origin}/collections/${collection.handle}`
+      : null;
+
   return [
-    { title: formatPageTitle("Collection", shopName) },
+    { title: formatPageTitle(collection?.title ?? "Collection", shopName) },
     {
       name: "description",
-      content: `Shop the ${shopName} collection page.`,
+      content: description,
     },
+    ...(canonicalUrl ? [{ tagName: "link", rel: "canonical", href: canonicalUrl }] : []),
   ];
 }
 

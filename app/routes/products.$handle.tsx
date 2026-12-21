@@ -1,6 +1,7 @@
 import {
   AnalyticsEvent,
   buildProductSelectionSearchParams,
+  Cache,
   canAddToCart,
   getSelectedProductOptions,
   gql,
@@ -12,12 +13,16 @@ import { ProductView, ShopPayButton } from "@shopify/hydrogen/react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import { ProductCard, PRODUCT_CARD_FRAGMENT } from "~/components/ProductCard";
+import { ProductCard, PRODUCT_CARD_FRAGMENT, type ProductCardData } from "~/components/ProductCard";
 import { openCartDrawer } from "~/lib/cart-drawer";
 import { formatPrice, salePercent } from "~/lib/money";
 import { ProductProvider, useProductForm } from "~/lib/product";
 import { storefrontClientContext } from "~/lib/storefront";
-import { formatPageTitle, getShopNameFromRootMatch } from "~/lib/storefront-shop";
+import {
+  formatPageTitle,
+  getShopNameFromRootMatch,
+  truncateMetaDescription,
+} from "~/lib/storefront-shop";
 
 import type { Route } from "./+types/products.$handle";
 
@@ -67,6 +72,7 @@ const PRODUCT_QUERY = gql(
         handle
         title
         vendor
+        productType
         description
         descriptionHtml
         requiresSellingPlan
@@ -130,24 +136,44 @@ const PRODUCT_QUERY = gql(
           ...ProductVariantFields
         }
       }
-      products(first: 5) {
-        nodes {
-          ...ProductCard
-        }
+    }
+  `,
+  [PRODUCT_VARIANT_FRAGMENT],
+);
+
+const PRODUCT_RECOMMENDATIONS_QUERY = gql(
+  `
+    query ProductRecommendations(
+      $productId: ID!
+      $country: CountryCode
+      $language: LanguageCode
+    ) @inContext(country: $country, language: $language) {
+      productRecommendations(productId: $productId) {
+        ...ProductCard
       }
     }
   `,
-  [PRODUCT_VARIANT_FRAGMENT, PRODUCT_CARD_FRAGMENT],
+  [PRODUCT_CARD_FRAGMENT],
 );
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ loaderData, matches }: Route.MetaArgs) {
   const shopName = getShopNameFromRootMatch(matches[0]);
+  const product = loaderData?.product;
+  const description =
+    truncateMetaDescription(product?.description) ??
+    `Shop the ${shopName} product detail page.`;
+  const canonicalUrl =
+    loaderData?.origin && product
+      ? `${loaderData.origin}/products/${product.handle}`
+      : null;
+
   return [
-    { title: formatPageTitle("Product", shopName) },
+    { title: formatPageTitle(product?.title ?? "Product", shopName) },
     {
       name: "description",
-      content: `Shop the ${shopName} product detail page.`,
+      content: description,
     },
+    ...(canonicalUrl ? [{ tagName: "link", rel: "canonical", href: canonicalUrl }] : []),
   ];
 }
 
@@ -162,22 +188,42 @@ export const loader = withStorefrontRateLimit(
     });
     const { data } = await storefrontClient.graphql(PRODUCT_QUERY, {
       variables: { handle, selectedOptions },
+      cache: Cache.short(),
     });
 
     if (!data?.product) throw new Response("Not Found", { status: 404 });
 
+    let recommendedProducts: ProductCardData[] = [];
+    try {
+      const { data: recommendationsData, errors: recommendationsErrors } =
+        await storefrontClient.graphql(PRODUCT_RECOMMENDATIONS_QUERY, {
+          variables: { productId: data.product.id },
+          cache: Cache.short(),
+        });
+
+      if (recommendationsErrors?.length) {
+        console.error("Product recommendations GraphQL errors:", recommendationsErrors);
+      }
+
+      recommendedProducts = (recommendationsData?.productRecommendations ?? [])
+        .filter((product) => product.handle !== data.product?.handle)
+        .slice(0, 4);
+    } catch (error) {
+      console.error("Failed to load product recommendations:", error);
+      recommendedProducts = [];
+    }
+
     return {
       product: data.product,
-      relatedProducts: data.products.nodes
-        .filter((product) => product.handle !== data.product?.handle)
-        .slice(0, 4),
+      recommendedProducts,
+      origin: url.origin,
     };
   },
 );
 
 type ProductData = Route.ComponentProps["loaderData"]["product"];
 type ProductVariant = NonNullable<ProductData["selectedOrFirstAvailableVariant"]>;
-type RelatedProduct = Route.ComponentProps["loaderData"]["relatedProducts"][number];
+type RelatedProduct = Route.ComponentProps["loaderData"]["recommendedProducts"][number];
 
 type ProductImage = {
   id?: string | null;
@@ -773,7 +819,7 @@ function RelatedProducts({ products }: { products: RelatedProduct[] }) {
           id="related-products-heading"
           className="type-heading-xl max-w-page px-margin mx-auto mb-8"
         >
-          More products
+          You may also like
         </h2>
         <div className="max-w-page px-margin mx-auto contain-paint">
           <ul
@@ -792,8 +838,36 @@ function RelatedProducts({ products }: { products: RelatedProduct[] }) {
   );
 }
 
+function ProductJsonLd({ product, origin }: { product: ProductData; origin: string }) {
+  const { selectedVariant } = useProductForm();
+  const variant = selectedVariant ?? product.selectedOrFirstAvailableVariant;
+  const price = variant?.price ?? product.priceRange.minVariantPrice;
+  const image = variant?.image?.url ?? product.featuredImage?.url;
+  const available = variant?.availableForSale ?? false;
+  const productUrl = `${origin}/products/${product.handle}`;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    ...(product.description ? { description: product.description } : {}),
+    ...(image ? { image: [image] } : {}),
+    ...(variant?.sku ? { sku: variant.sku } : {}),
+    ...(product.vendor ? { brand: { "@type": "Brand", name: product.vendor } } : {}),
+    offers: {
+      "@type": "Offer",
+      url: productUrl,
+      priceCurrency: price.currencyCode,
+      price: price.amount,
+      availability: available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+    },
+  };
+
+  return <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>;
+}
+
 export default function ProductRoute({ loaderData }: Route.ComponentProps) {
-  const { product, relatedProducts } = loaderData;
+  const { product, recommendedProducts, origin } = loaderData;
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -817,11 +891,12 @@ export default function ProductRoute({ loaderData }: Route.ComponentProps) {
       }}
     >
       <ProductViewedTracker product={product} />
+      <ProductJsonLd product={product} origin={origin} />
       <main className="flex-1" id="main-content" tabIndex={-1}>
         <ProductView product={product} context="page" className="block">
           <ProductPageContent product={product} />
         </ProductView>
-        <RelatedProducts products={relatedProducts} />
+        <RelatedProducts products={recommendedProducts} />
       </main>
     </ProductProvider>
   );

@@ -9,6 +9,7 @@ export const PRODUCT_CARD_FRAGMENT = gql(`
     id
     handle
     title
+    vendor
     featuredImage {
       url
       altText
@@ -99,6 +100,11 @@ export function ProductCard({ product, context, priority = false }: ProductCardP
           ) : null}
         </div>
         <div className="flex flex-col gap-0.5 text-left">
+          {product.vendor ? (
+            <p className="text-on-surface-secondary text-xs tracking-wide uppercase">
+              {product.vendor}
+            </p>
+          ) : null}
           <h3 className="type-body-sm text-on-surface line-clamp-2 font-medium">
             <Link to={`/products/${product.handle}`} className="card-link text-on-surface">
               {product.title}
