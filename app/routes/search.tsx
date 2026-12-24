@@ -24,13 +24,18 @@ import { formatPageTitle, getShopNameFromRootMatch } from "~/lib/storefront-shop
 
 import type { Route } from "./+types/search";
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ loaderData, matches }: Route.MetaArgs) {
   const shopName = getShopNameFromRootMatch(matches[0]);
+  const term = loaderData?.performed ? loaderData.searchTerm : "";
+  const pageTitle = term ? `Search: ${term}` : "Search";
+
   return [
-    { title: formatPageTitle("Search", shopName) },
+    { title: formatPageTitle(pageTitle, shopName) },
     {
       name: "description",
-      content: `Search products at ${shopName}.`,
+      content: term
+        ? `Search results for “${term}” at ${shopName}.`
+        : `Search products at ${shopName}.`,
     },
   ];
 }
